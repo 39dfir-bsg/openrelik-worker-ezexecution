@@ -1,0 +1,21 @@
+# Showcase this worker on https://openrelik.org/marketplace
+publish: true
+
+# Worker Metadata. This section is required.
+display_name: EZTools Execution Worker
+description: Runs Eric Zimmerman's Tools (PECmd, LECmd, AmcacheParser and AppCompatCacheParser) against filetree consistent archives (like KAPE .zip images). 
+
+# Optional: Third-Party Tools Used by the Worker.
+tools:
+  - display_name: PECmd
+    description: Parses prefetch files.
+    url: https://github.com/EricZimmerman/PECmdd # URL for more info about the tool
+  - display_name: LECmd
+    description: Parses Lnk files.
+    url: https://github.com/EricZimmerman/LECmd
+  - display_name: AmcacheParser
+    description: Parses amcache hive, replays transaction logs based on file folder path.
+    url: https://github.com/EricZimmerman/AmcacheParser
+  - display_name: AppCompatCacheParser
+    description: Parses ShimCache in SYSTEM hive, replays transaction logs based on file folder path.
+    url: https://github.com/EricZimmerman/AppCompatCacheParser
