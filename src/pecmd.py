@@ -18,6 +18,7 @@ import yaml
 import csv
 import json
 from pathvalidate import sanitize_filename
+from contextlib import contextmanager
 
 from .app import celery
 
@@ -42,6 +43,13 @@ TASK_METADATA = {
 log_root = Logger()
 logger = log_root.get_logger(__name__, get_task_logger(__name__))
 
+@contextmanager
+def open_pyscca(path):
+    obj = pyscca.open(path)
+    try:
+        yield obj
+    finally:
+        obj.close()
 
 @signals.task_prerun.connect
 def on_task_prerun(sender, task_id, task, args, kwargs, **_):
@@ -182,46 +190,45 @@ def pecmd(
             writer.writeheader()
             for prefetch_file in prefetch_files:
                 try:
-                    file_pyscca = pyscca.open(prefetch_file.as_posix())
+                    with open_pyscca(prefetch_file.as_posix()) as file_pyscca:
+                        # Determine and Print the Run Count
+                        run_count=int(file_pyscca.get_run_count())
 
-                    # Determine and Print the Run Count
-                    run_count=int(file_pyscca.get_run_count())
+                        # Since prefetch only has the last 8 run times
+                        if run_count > 8:
+                            run_count=8
 
-                    # Since prefetch only has the last 8 run times
-                    if run_count > 8:
-                        run_count=8
+                        # Print the Prefetch Run Times
+                        store_runtime={}
+                        for r in range(0,run_count):
+                            store_runtime.update({"Run " + str(r+1) :str(file_pyscca.get_last_run_time(r))})
 
-                    # Print the Prefetch Run Times
-                    store_runtime={}
-                    for r in range(0,run_count):
-                        store_runtime.update({"Run " + str(r+1) :str(file_pyscca.get_last_run_time(r))})
+                        # Determine the Number of Files
+                        total_num_files=int(file_pyscca.get_number_of_file_metrics_entries())
+                        total_num_volumes=int(file_pyscca.get_number_of_volumes())
 
-                    # Determine the Number of Files
-                    total_num_files=int(file_pyscca.get_number_of_file_metrics_entries())
-                    total_num_volumes=int(file_pyscca.get_number_of_volumes())
+                        # Print the Number of File Names
+                        store_file_names={}
+                        for enum_file in range(0,total_num_files):
+                            store_file_names.update({"File " + str(enum_file+1):file_pyscca.get_filename(enum_file)})
 
-                    # Print the Number of File Names
-                    store_file_names={}
-                    for enum_file in range(0,total_num_files):
-                        store_file_names.update({"File " + str(enum_file+1):file_pyscca.get_filename(enum_file)})
-
-                    store_volume_info={}
-                    for volume in range(0,total_num_volumes):
-                        volume_pyscca=file_pyscca.get_volume_information(volume)
-                        store_volume_info.update({"Volume " + str(volume+1):str(volume_pyscca.get_device_path())})
-                    
-                    # write row (if we can)
-                    # ['filename','executable_name', 'run_times', 'num_files', 'files', 'num_volumes', 'volume_information']
-                    writer.writerow({'filename': str(prefetch_file.absolute()),
-                        'executable_name': file_pyscca.get_executable_filename(),
-                        'run_times': json.dumps(store_runtime, ensure_ascii=False),
-                        'num_files': total_num_files,
-                        'files': json.dumps(store_file_names, ensure_ascii=False),
-                        'num_volumes': total_num_volumes,
-                        'volume_information': json.dumps(store_volume_info, ensure_ascii=False)})
+                        store_volume_info={}
+                        for volume in range(0,total_num_volumes):
+                            volume_pyscca=file_pyscca.get_volume_information(volume)
+                            store_volume_info.update({"Volume " + str(volume+1):str(volume_pyscca.get_device_path())})
+                        
+                        # write row (if we can)
+                        # ['filename','executable_name', 'run_times', 'num_files', 'files', 'num_volumes', 'volume_information']
+                        writer.writerow({'filename': str(prefetch_file.absolute()),
+                            'executable_name': file_pyscca.get_executable_filename(),
+                            'run_times': json.dumps(store_runtime, ensure_ascii=False),
+                            'num_files': total_num_files,
+                            'files': json.dumps(store_file_names, ensure_ascii=False),
+                            'num_volumes': total_num_volumes,
+                            'volume_information': json.dumps(store_volume_info, ensure_ascii=False)})
                 # If pyscca is not able to parse the prefetch file
                 except OSError:
-                    pass
+                    continue
 
         # output our file
         output_files.append(output_file.to_dict())
